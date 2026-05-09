@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Presence</title>
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Geist:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  /* Core palette */
+  --ink: #0c0b10;
+  --ink-1: #111018;
+  --ink-2: #18161f;
+  --ink-3: #201d2a;
+  --ink-4: #2a2735;
+  --ink-5: #353240;
+
+  /* Text */
+  --t-primary: #f0eef8;
+  --t-secondary: #8e8aa8;
+  --t-tertiary: #4a4660;
+  --t-accent: #b8b2e8;
+
+  /* Accent — violet */
+  --v: #7c6ef5;
+  --v-dim: #4a3fb8;
+  --v-pale: #c4bef8;
+  --v-ghost: rgba(124,110,245,0.08);
+  --v-glow: rgba(124,110,245,0.15);
+
+  /* Status */
+  --green: #4ade80;
+  --red: #f87171;
+  --amber: #fbbf24;
+
+  /* Sidebar */
+  --sb-w: 280px;
+
+  /* Typography */
+  --serif: 'Cormorant Garamond', Georgia, serif;
+  --sans: 'Geist', -apple-system, sans-serif;
+
+  /* Borders */
+  --b: 1px solid rgba(255,255,255,0.06);
+  --b2: 1px solid rgba(255,255,255,0.1);
+}
+
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: var(--ink);
+  font-family: var(--sans);
+  color: var(--t-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── LOBBY ─── */
+#lobby {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--ink);
+}
+
+.lobby-inner {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 0; width: 100%; max-width: 420px; padding: 40px 24px;
+}
+
+.wordmark {
+  font-family: var(--serif);
+  font-weight: 300;
+  font-size: 52px;
+  letter-spacing: 14px;
+  color: var(--t-primary);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  animation: fadeUp .8s ease both;
+}
+
+.wordmark-sub {
+  font-size: 11px;
+  letter-spacing: .22em;
+  color: var(--t-tertiary);
+  text-transform: uppercase;
+  margin-bottom: 48px;
+  animation: fadeUp .8s .1s ease both;
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.lobby-card {
+  width: 100%;
+  background: var(--ink-2);
+  border: var(--b);
+  border-radius: 20px;
+  padding: 32px;
+  display: flex; flex-direction: column; gap: 14px;
+  animation: fadeUp .8s .2s ease both;
+}
+
+.field-label {
+  font-size: 10px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--t-tertiary);
+  margin-bottom: 6px;
+}
+
+.field-group { display: flex; flex-direction: column; gap: 6px; }
+
+.lobby-input {
+  background: var(--ink-3);
+  border: var(--b);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 15px;
+  font-family: var(--sans);
+  color: var(--t-primary);
+  outline: none;
+  width: 100%;
+  letter-spacing: .12em;
+  transition: border-color .2s;
+}
+.lobby-input::placeholder { color: var(--t-tertiary); letter-spacing: .06em; }
+.lobby-input:focus { border-color: rgba(124,110,245,.35); }
+
+.btn-create {
+  background: var(--v-dim);
+  color: var(--v-pale);
+  border: none;
+  border-radius: 10px;
+  padding: 15px;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: var(--sans);
+  letter-spacing: .04em;
+  cursor: pointer;
+  width: 100%;
+  transition: background .2s;
+}
+.btn-create:hover { background: var(--v); }
+
+.btn-join {
+  background: transparent;
+  border: var(--b);
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 13px;
+  font-family: var(--sans);
+  color: var(--t-secondary);
+  cursor: pointer;
+  width: 100%;
+  transition: all .2s;
+}
+.btn-join:hover { border-color: rgba(124,110,245,.3); color: var(--v-pale); }
+
+.lobby-divider {
+  display: flex; align-items: center; gap: 12px;
+  color: var(--t-tertiary); font-size: 11px; letter-spacing: .06em;
+}
+.lobby-divider::before, .lobby-divider::after {
+  content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.06);
+}
+
+/* Share hint */
+#share-hint {
+  display: none; flex-direction: column; gap: 10px;
+  background: var(--ink-3); border: var(--b); border-radius: 12px; padding: 16px;
+}
+.share-hint-label { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--t-tertiary); }
+.share-hint-url { font-size: 12px; color: var(--v-pale); word-break: break-all; line-height: 1.6; }
+.btn-copy-small {
+  background: var(--v-ghost); border: 1px solid rgba(124,110,245,.2);
+  color: var(--v-pale); border-radius: 7px; padding: 7px 14px;
+  font-size: 11px; font-family: var(--sans); cursor: pointer;
+  align-self: flex-start; transition: background .2s;
+}
+.btn-copy-small:hover { background: var(--v-glow); }
+.waiting-hint { font-size: 12px; color: var(--t-secondary); display: flex; align-items: center; gap: 6px; }
+
+.dots span {
+  display: inline-block; width: 3px; height: 3px; border-radius: 50%;
+  background: var(--v-pale); animation: dp 1.2s infinite; opacity: 0;
+}
+.dots span:nth-child(2) { animation-delay: .2s; }
+.dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes dp { 0%,80%,100%{opacity:0} 40%{opacity:1} }
+
+/* ─── CALL SCREEN ─── */
+#call-screen {
+  position: fixed; inset: 0;
+  display: none; flex-direction: row;
+}
+
+/* Video area */
+#video-area {
+  flex: 1;
+  position: relative;
+  background: var(--ink);
+  overflow: hidden;
+}
+
+canvas#out {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  display: block;
+}
+
+/* Hidden media elements */
+video { position: absolute; left: -9999px; width: 1px; height: 1px; }
+canvas#sc, canvas#mc { position: absolute; left: -9999px; }
+
+/* Gradient overlay */
+.vignette {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgba(12,11,16,.6) 0%, transparent 18%),
+    linear-gradient(to top, rgba(12,11,16,.7) 0%, transparent 22%),
+    linear-gradient(to right, rgba(12,11,16,.4) 0%, transparent 15%);
+}
+
+/* Top bar */
+#top-bar {
+  position: absolute; top: 0; left: 0; right: 0;
+  padding: 20px 24px;
+  display: flex; align-items: center; justify-content: space-between;
+  z-index: 10;
+}
+
+.status-group { display: flex; align-items: center; gap: 10px; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  border-radius: 100px; padding: 5px 12px;
+  font-size: 11px; letter-spacing: .04em;
+  border: 1px solid;
+}
+.pill-live {
+  background: rgba(74,222,128,.07);
+  border-color: rgba(74,222,128,.2);
+  color: var(--green);
+}
+.pill-space {
+  background: rgba(124,110,245,.1);
+  border-color: rgba(124,110,245,.25);
+  color: var(--v-pale);
+  display: none;
+}
+.ldot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--green); animation: blink 2s ease-in-out infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+.timer {
+  font-family: var(--sans);
+  font-size: 13px; font-weight: 300;
+  color: rgba(255,255,255,.35);
+  letter-spacing: .08em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bottom controls */
+#ctrl-bar {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  padding: 24px 28px 36px;
+  display: flex; align-items: center; justify-content: center;
+  gap: 12px; z-index: 10;
+}
+
+.ctrl {
+  width: 50px; height: 50px; border-radius: 50%;
+  border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .1s, background .2s, opacity .2s;
+  backdrop-filter: blur(20px);
+}
+.ctrl:active { transform: scale(.88); }
+
+.ctrl-n {
+  background: rgba(255,255,255,.09);
+  border: 1px solid rgba(255,255,255,.08);
+  color: rgba(255,255,255,.8);
+}
+.ctrl-n:hover { background: rgba(255,255,255,.15); }
+
+.ctrl-off {
+  background: rgba(248,113,113,.12);
+  border: 1px solid rgba(248,113,113,.2);
+  color: var(--red);
+}
+
+.ctrl-end {
+  background: var(--red); color: #fff; border: none;
+}
+.ctrl-end:hover { background: #ef4444; }
+
+.ctrl-space {
+  background: rgba(124,110,245,.18);
+  border: 1px solid rgba(124,110,245,.3);
+  color: var(--v-pale);
+  border-radius: 100px;
+  width: auto; height: 50px;
+  padding: 0 22px;
+  font-size: 13px; font-weight: 400;
+  font-family: var(--sans);
+  letter-spacing: .03em;
+  white-space: nowrap;
+}
+.ctrl-space:hover { background: rgba(124,110,245,.3); }
+
+/* Waiting overlay */
+#waiting {
+  position: absolute; inset: 0; background: var(--ink);
+  display: none; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px;
+  padding: 40px; z-index: 20;
+}
+.wait-icon { font-size: 32px; color: var(--t-tertiary); letter-spacing: .1em; }
+.wait-title { font-family: var(--serif); font-size: 32px; font-weight: 300; color: var(--t-primary); }
+.wait-sub { font-size: 13px; color: var(--t-secondary); text-align: center; max-width: 260px; line-height: 1.7; }
+.wait-link {
+  background: var(--ink-2); border: var(--b);
+  border-radius: 12px; padding: 16px 20px;
+  max-width: 360px; width: 100%;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.wait-link-url { font-size: 12px; color: var(--v-pale); word-break: break-all; line-height: 1.6; }
+.btn-wl-copy {
+  background: var(--v-ghost); border: 1px solid rgba(124,110,245,.2);
+  color: var(--v-pale); border-radius: 7px; padding: 7px 14px;
+  font-size: 11px; font-family: var(--sans); cursor: pointer;
+  align-self: flex-start; transition: background .2s;
+}
+.btn-wl-copy:hover { background: var(--v-glow); }
+
+/* Presence prompt */
+#pp {
+  position: absolute; inset: 0;
+  background: rgba(12,11,16,.8);
+  backdrop-filter: blur(32px) saturate(0.5);
+  display: none; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 18px; padding: 48px; z-index: 30;
+}
+.pp-eyebrow {
+  font-size: 10px; letter-spacing: .2em; text-transform: uppercase;
+  color: var(--t-tertiary);
+}
+.pp-title {
+  font-family: var(--serif);
+  font-size: 38px; font-weight: 300;
+  color: var(--t-primary); text-align: center;
+  line-height: 1.2;
+  max-width: 380px;
+}
+.pp-body {
+  font-size: 14px; color: var(--t-secondary);
+  text-align: center; line-height: 1.7;
+  max-width: 300px;
+}
+.pp-accept {
+  background: var(--v-dim); color: var(--v-pale);
+  border: none; border-radius: 12px;
+  padding: 16px 48px;
+  font-size: 14px; font-weight: 400;
+  font-family: var(--sans); letter-spacing: .04em;
+  cursor: pointer; transition: background .2s;
+  margin-top: 8px;
+}
+.pp-accept:hover { background: var(--v); }
+.pp-decline {
+  background: transparent; color: var(--t-tertiary);
+  border: none; padding: 10px;
+  font-size: 13px; font-family: var(--sans);
+  cursor: pointer; transition: color .2s;
+}
+.pp-decline:hover { color: var(--t-secondary); }
+#pp-waiting {
+  display: none; align-items: center; gap: 8px;
+  font-size: 13px; color: var(--v-pale); letter-spacing: .03em;
+}
+
+/* Seg msg */
+#seg-msg {
+  position: absolute; top: 64px; left: 50%; transform: translateX(-50%);
+  background: rgba(12,11,16,.75); border: var(--b);
+  border-radius: 100px; padding: 7px 18px;
+  font-size: 11px; color: var(--t-secondary);
+  letter-spacing: .04em; display: none; z-index: 25;
+  white-space: nowrap;
+}
+
+/* Toast */
+#toast {
+  position: absolute; bottom: 110px; left: 50%; transform: translateX(-50%);
+  background: var(--ink-3); border: var(--b2);
+  border-radius: 100px; padding: 9px 20px;
+  font-size: 12px; color: var(--t-secondary); letter-spacing: .03em;
+  white-space: nowrap; z-index: 99; pointer-events: none;
+  opacity: 0; transition: opacity .3s;
+}
+#toast.on { opacity: 1; }
+
+/* ─── SIDEBAR ─── */
+#sidebar {
+  width: var(--sb-w);
+  height: 100%;
+  background: var(--ink-1);
+  border-left: var(--b);
+  display: none; flex-direction: column;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.sb-header {
+  padding: 24px 22px 20px;
+  border-bottom: var(--b);
+  flex-shrink: 0;
+}
+
+.sb-wordmark {
+  font-family: var(--serif);
+  font-size: 22px; font-weight: 300;
+  letter-spacing: 6px; text-transform: uppercase;
+  color: var(--t-primary);
+  margin-bottom: 2px;
+}
+
+.sb-room {
+  font-size: 10px; letter-spacing: .1em;
+  color: var(--t-tertiary); text-transform: uppercase;
+}
+
+.sb-section {
+  padding: 18px 22px;
+  border-bottom: var(--b);
+  flex-shrink: 0;
+}
+
+.sb-section-title {
+  font-size: 9px; font-weight: 500;
+  letter-spacing: .14em; text-transform: uppercase;
+  color: var(--t-tertiary); margin-bottom: 14px;
+}
+
+.sb-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 4px 0;
+}
+
+.sb-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--t-tertiary); flex-shrink: 0;
+  transition: background .4s;
+}
+.sb-dot.on { background: var(--green); }
+.sb-dot.pulse { background: var(--amber); animation: blink .8s infinite; }
+
+.sb-label {
+  font-size: 12px; color: var(--t-tertiary);
+  transition: color .3s;
+}
+.sb-label.on { color: var(--t-primary); }
+
+/* State chip */
+.state-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--v-ghost); border: 1px solid rgba(124,110,245,.15);
+  border-radius: 100px; padding: 5px 12px;
+  font-size: 11px; color: var(--v-pale); letter-spacing: .03em;
+}
+.state-chip-dot {
+  width: 5px; height: 5px; border-radius: 50%; background: var(--v);
+  animation: blink 2s ease-in-out infinite;
+}
+
+/* Activity log */
+#log-area {
+  flex: 1; overflow-y: auto; padding: 16px 22px;
+  display: flex; flex-direction: column; gap: 0;
+}
+#log-area::-webkit-scrollbar { width: 3px; }
+#log-area::-webkit-scrollbar-track { background: transparent; }
+#log-area::-webkit-scrollbar-thumb { background: var(--ink-5); border-radius: 3px; }
+
+.log-title {
+  font-size: 9px; font-weight: 500; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--t-tertiary);
+  margin-bottom: 12px; flex-shrink: 0;
+}
+
+.log-entry {
+  display: flex; gap: 10px; padding: 7px 0;
+  border-bottom: 1px solid rgba(255,255,255,.03);
+  animation: entryIn .3s ease;
+}
+@keyframes entryIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; } }
+
+.log-time {
+  font-size: 10px; color: var(--t-tertiary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0; padding-top: 1px; letter-spacing: .03em;
+}
+.log-msg { font-size: 12px; color: var(--t-secondary); line-height: 1.5; }
+.log-msg.hi { color: var(--v-pale); }
+
+/* Scrollbar area bottom padding */
+.log-pad { height: 20px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<!-- ─── LOBBY ─── -->
+<div id="lobby">
+  <div class="lobby-inner">
+    <div class="wordmark">Presence</div>
+    <div class="wordmark-sub">step into each other's world</div>
+
+    <div class="lobby-card">
+      <button class="btn-create" onclick="createRoom()">Create new room</button>
+
+      <div class="lobby-divider">or join</div>
+
+      <div class="field-group">
+        <div class="field-label">Room code</div>
+        <input class="lobby-input" id="ri" placeholder="XXXXXX" maxlength="6"
+          oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')"
+          onkeydown="if(event.key==='Enter')joinRoom()"/>
+      </div>
+      <button class="btn-join" onclick="joinRoom()">Join room →</button>
+
+      <div id="share-hint">
+        <div class="share-hint-label">Share this link</div>
+        <div class="share-hint-url" id="surl-lobby"></div>
+        <button class="btn-copy-small" onclick="copyLink()">Copy link</button>
+        <div class="waiting-hint">
+          Waiting for them to join
+          <span class="dots"><span></span><span></span><span></span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── CALL SCREEN ─── -->
+<div id="call-screen">
+
+  <!-- Hidden media elements -->
+  <video id="sv" autoplay playsinline muted></video>
+  <video id="rv" autoplay playsinline></video>
+  <canvas id="sc"></canvas>
+  <canvas id="mc"></canvas>
+
+  <!-- Video area -->
+  <div id="video-area">
+    <canvas id="out"></canvas>
+    <div class="vignette"></div>
+
+    <!-- Waiting -->
+    <div id="waiting">
+      <div class="wait-icon">· · ·</div>
+      <div class="wait-title">Waiting for peer</div>
+      <div class="wait-sub">Share this link with whoever you want to call</div>
+      <div class="wait-link">
+        <div class="wait-link-url" id="wurl"></div>
+        <button class="btn-wl-copy" onclick="copyLink()">Copy link</button>
+      </div>
+      <div class="waiting-hint">
+        <span class="dots"><span></span><span></span><span></span></span>
+        Listening for connection
+      </div>
+    </div>
+
+    <!-- Top bar -->
+    <div id="top-bar">
+      <div class="status-group">
+        <div class="pill pill-live"><div class="ldot"></div>Live</div>
+        <div class="pill pill-space" id="space-pill">✦ Shared space</div>
+      </div>
+      <div class="timer" id="timer">0:00</div>
+    </div>
+
+    <!-- Seg msg -->
+    <div id="seg-msg">Initialising presence layer…</div>
+
+    <!-- Presence prompt -->
+    <div id="pp">
+      <div class="pp-eyebrow">Presence mode</div>
+      <div class="pp-title">Step into each other's world</div>
+      <div class="pp-body">You'll appear inside their space. They'll appear inside yours. Both cameras stay live throughout.</div>
+      <div id="pp-waiting">
+        <span>Waiting for them to accept</span>
+        <span class="dots"><span></span><span></span><span></span></span>
+      </div>
+      <div id="pp-btns" style="display:flex;flex-direction:column;align-items:center;gap:10px">
+        <button class="pp-accept" onclick="acceptPresence()">Step in together</button>
+        <button class="pp-decline" onclick="declinePresence()">Stay on call</button>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div id="ctrl-bar">
+      <button class="ctrl ctrl-n" id="bm" onclick="toggleMute()" aria-label="Mute">
+        <svg id="msv" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="23"/>
+          <line x1="8" y1="23" x2="16" y2="23"/>
+        </svg>
+      </button>
+      <button class="ctrl ctrl-n" id="bc" onclick="toggleCam()" aria-label="Camera">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="23 7 16 12 23 17 23 7"/>
+          <rect x="1" y="5" width="15" height="14" rx="2"/>
+        </svg>
+      </button>
+      <button class="ctrl ctrl-space" id="bspace" onclick="triggerPresence()">Enter shared space</button>
+      <button class="ctrl ctrl-n" onclick="switchCam()" aria-label="Switch camera">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 7h-9"/><path d="M14 17H5"/>
+          <circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>
+        </svg>
+      </button>
+      <button class="ctrl ctrl-end" onclick="endCall()" aria-label="End call">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07C9.44 16.29 7.77 14.6 6.06 12"/>
+          <path d="M23 1 1 23"/>
+        </svg>
+      </button>
+    </div>
+
+    <div id="toast"></div>
+  </div>
+
+  <!-- ─── SIDEBAR ─── -->
+  <div id="sidebar">
+    <div class="sb-header">
+      <div class="sb-wordmark">Presence</div>
+      <div class="sb-room" id="sb-room">Room —</div>
+    </div>
+
+    <div class="sb-section">
+      <div class="sb-section-title">Status</div>
+      <div class="sb-row"><div class="sb-dot" id="d-peer"></div><div class="sb-label" id="l-peer">Peer not connected</div></div>
+      <div class="sb-row"><div class="sb-dot" id="d-audio"></div><div class="sb-label" id="l-audio">Audio</div></div>
+      <div class="sb-row"><div class="sb-dot" id="d-video"></div><div class="sb-label" id="l-video">Video</div></div>
+    </div>
+
+    <div class="sb-section">
+      <div class="sb-section-title">State</div>
+      <div class="state-chip">
+        <div class="state-chip-dot"></div>
+        <span id="state-label">Idle</span>
+      </div>
+    </div>
+
+    <div id="log-area">
+      <div class="log-title">Activity</div>
+    </div>
+
+    <div class="log-pad"></div>
+  </div>
+</div>
+
+<script>
+var socket = io();
+var roomId = null, isInit = false;
+var STATE = 'lobby';
+var muted = false, camOff = false, facing = 'user';
+var localStream = null, pc = null;
+var timerInt = null, secs = 0;
+var inSpace = false, selfOk = false, peerOk = false;
+var seg = null, segReady = false, segRunning = false;
+var raf = null;
+
+var sv = document.getElementById('sv');
+var rv = document.getElementById('rv');
+var sc = document.getElementById('sc');
+var mc = document.getElementById('mc');
+var out = document.getElementById('out');
+var sctx = sc.getContext('2d');
+var mctx = mc.getContext('2d');
+var octx = out.getContext('2d');
+
+var ICE = { iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}] };
+
+// ─── Lobby ───
+function createRoom() {
+  var id = Math.random().toString(36).substr(2,6).toUpperCase();
+  document.getElementById('ri').value = id;
+  joinRoom();
+}
+function joinRoom() {
+  var id = document.getElementById('ri').value.trim();
+  if (id.length < 4) return;
+  roomId = id;
+  socket.emit('join', id);
+}
+function copyLink() {
+  navigator.clipboard.writeText(location.origin + '?room=' + roomId);
+  toast('Link copied');
+}
+
+// ─── Socket ───
+socket.on('joined', function(d) {
+  isInit = d.isInitiator;
+  var url = location.origin + '?room=' + roomId;
+  document.getElementById('surl-lobby').textContent = url;
+  document.getElementById('share-hint').style.display = 'flex';
+  document.getElementById('wurl').textContent = url;
+  document.getElementById('sb-room').textContent = 'Room ' + roomId;
+
+  document.getElementById('lobby').style.display = 'none';
+  document.getElementById('call-screen').style.display = 'flex';
+  document.getElementById('sidebar').style.display = 'flex';
+  document.getElementById('waiting').style.display = 'flex';
+  setState('waiting');
+
+  startMedia().then(function() {
+    return ensurePC();
+  }).then(function() {
+    if (isInit) {
+      pc.createOffer().then(function(o) {
+        pc.setLocalDescription(o);
+        socket.emit('offer', o);
+      });
+    }
+  });
+
+  if (d.peers === 2) {
+    // Both already in — peer-joined won't fire, initiate from second peer
+  }
+  log('Joined room ' + roomId);
+});
+
+socket.on('room-full', function() { alert('Room is full.'); });
+
+socket.on('peer-joined', function() {
+  log('Peer joined — connecting…', true);
+  if (!isInit) return;
+  ensurePC().then(function() {
+    pc.createOffer().then(function(o) {
+      pc.setLocalDescription(o);
+      socket.emit('offer', o);
+    });
+  });
+});
+
+socket.on('offer', async function(o) {
+  await ensurePC();
+  await pc.setRemoteDescription(new RTCSessionDescription(o));
+  var a = await pc.createAnswer();
+  await pc.setLocalDescription(a);
+  socket.emit('answer', a);
+});
+socket.on('answer', async function(a) { if(pc) await pc.setRemoteDescription(new RTCSessionDescription(a)); });
+socket.on('ice-candidate', async function(c) { if(pc&&c) try{await pc.addIceCandidate(new RTCIceCandidate(c));}catch(e){} });
+socket.on('peer-disconnected', function() {
+  toast('Peer disconnected');
+  setDot('peer', false); setLabel('peer', 'Peer disconnected', false);
+  if(pc){pc.close();pc=null;}
+  rv.srcObject=null;
+  log('Peer disconnected');
+});
+
+socket.on('presence-request', function() { if(STATE==='call') showPP(false); });
+socket.on('presence-accept', function() {
+  peerOk = true;
+  if(selfOk) enterSpace(); else showPP(false);
+});
+socket.on('presence-decline', function() {
+  hidePP(); setState('call'); toast('They stayed on the call');
+  log('Presence declined by peer');
+});
+socket.on('presence-exit', function() { exitSpace(true); toast('Peer left the shared space'); });
+
+// ─── Media ───
+async function startMedia() {
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: facing, width:1280, height:720 }, audio: true
+    });
+    sv.srcObject = localStream;
+    await new Promise(r => { sv.onloadedmetadata = r; });
+    sc.width = sv.videoWidth || 640;
+    sc.height = sv.videoHeight || 480;
+    mc.width = sc.width; mc.height = sc.height;
+    sv.play();
+    setDot('audio', !muted); setLabel('audio', 'Audio — live', true);
+    setDot('video', !camOff); setLabel('video', 'Video — live', true);
+    log('Camera and microphone ready');
+  } catch(e) { toast('Camera error'); log('Camera error: ' + e.message); }
+}
+
+async function ensurePC() {
+  if (pc) return;
+  pc = new RTCPeerConnection(ICE);
+  if (localStream) localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+  pc.ontrack = function(e) {
+    rv.srcObject = e.streams[0];
+    rv.onloadedmetadata = () => rv.play();
+  };
+  pc.onicecandidate = e => { if(e.candidate) socket.emit('ice-candidate', e.candidate); };
+  pc.onconnectionstatechange = function() {
+    if (pc.connectionState === 'connected') {
+      document.getElementById('waiting').style.display = 'none';
+      setState('call');
+      startTimer();
+      startRender();
+      setDot('peer', true); setLabel('peer', 'Peer connected', true);
+      log('WebRTC connected — call live', true);
+      toast('Connected');
+    } else if (pc.connectionState === 'failed') {
+      log('Connection failed');
+    }
+  };
+}
+
+// ─── Segmentation ───
+function initSeg() {
+  if (seg) return;
+  document.getElementById('seg-msg').style.display = 'block';
+  seg = new SelfieSegmentation({ locateFile: f =>
+    `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${f}` });
+  seg.setOptions({ modelSelection: 1, selfieMode: facing === 'user' });
+  seg.onResults(function(r) {
+    mctx.clearRect(0, 0, mc.width, mc.height);
+    mctx.drawImage(r.segmentationMask, 0, 0, mc.width, mc.height);
+    segReady = true; segRunning = false;
+    document.getElementById('seg-msg').style.display = 'none';
+  });
+}
+
+// ─── Render ───
+function startRender() {
+  if (raf) cancelAnimationFrame(raf);
+  resizeOut();
+  window.addEventListener('resize', resizeOut);
+
+  function frame() {
+    raf = requestAnimationFrame(frame);
+    var W = out.width, H = out.height;
+    octx.clearRect(0,0,W,H);
+
+    var rOk = rv.srcObject && rv.readyState >= 2;
+    var sOk = sv.srcObject && sv.readyState >= 2;
+
+    if (!inSpace) {
+      // Normal call
+      if (rOk) fitDraw(octx, rv, W, H);
+      else { octx.fillStyle='#0c0b10'; octx.fillRect(0,0,W,H); }
+      if (sOk && !camOff) drawPiP(octx, sv, W, H);
+    } else {
+      // PRESENCE MODE: remote BG, self composited in
+      if (rOk) fitDraw(octx, rv, W, H);
+      else { octx.fillStyle='#0c0b10'; octx.fillRect(0,0,W,H); }
+
+      if (sOk && !camOff) {
+        if (segReady) {
+          var tmp = document.createElement('canvas');
+          tmp.width = sc.width; tmp.height = sc.height;
+          var tc = tmp.getContext('2d');
+          tc.drawImage(sv, 0, 0, sc.width, sc.height);
+          tc.globalCompositeOperation = 'destination-in';
+          tc.drawImage(mc, 0, 0, sc.width, sc.height);
+
+          var dw = Math.round(W * 0.35);
+          var dh = Math.round(dw * sc.height / sc.width);
+          var dx = Math.round((W - dw) / 2);
+          var dy = H - dh - 8;
+
+          octx.save();
+          octx.shadowColor = 'rgba(0,0,0,0.55)';
+          octx.shadowBlur = 32;
+          octx.shadowOffsetY = 8;
+          if (facing === 'user') {
+            octx.translate(dx + dw/2, dy);
+            octx.scale(-1, 1);
+            octx.drawImage(tmp, -dw/2, 0, dw, dh);
+          } else {
+            octx.drawImage(tmp, dx, dy, dw, dh);
+          }
+          octx.restore();
+
+          if (!segRunning && seg) {
+            segRunning = true;
+            seg.send({ image: sv }).catch(() => { segRunning = false; });
+          }
+        } else {
+          drawPiP(octx, sv, W, H);
+          if (seg && !segRunning) {
+            segRunning = true;
+            seg.send({ image: sv }).catch(() => { segRunning = false; });
+          }
+        }
+      }
+    }
+  }
+  frame();
+}
+
+function resizeOut() {
+  out.width = document.getElementById('video-area').clientWidth;
+  out.height = window.innerHeight;
+}
+
+function fitDraw(ctx, vid, W, H) {
+  var vw = vid.videoWidth||W, vh = vid.videoHeight||H;
+  var s = Math.max(W/vw, H/vh);
+  ctx.drawImage(vid, (W-vw*s)/2, (H-vh*s)/2, vw*s, vh*s);
+}
+
+function drawPiP(ctx, vid, W, H) {
+  var pw=100, ph=134, pm=16;
+  var px=W-pw-pm, py=H-ph-pm-74;
+  ctx.save();
+  ctx.beginPath();
+  rrPath(ctx, px, py, pw, ph, 8);
+  ctx.clip();
+  ctx.translate(px+pw/2, py+ph/2);
+  if(facing==='user') ctx.scale(-1,1);
+  var vw=vid.videoWidth||pw, vh=vid.videoHeight||ph;
+  var s=Math.max(pw/vw, ph/vh);
+  ctx.drawImage(vid, -(vw*s)/2, -(vh*s)/2, vw*s, vh*s);
+  ctx.restore();
+  ctx.strokeStyle='rgba(255,255,255,.12)'; ctx.lineWidth=1;
+  ctx.beginPath(); rrPath(ctx,px,py,pw,ph,8); ctx.stroke();
+}
+
+function rrPath(ctx,x,y,w,h,r){
+  ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y); ctx.arcTo(x+w,y,x+w,y+r,r);
+  ctx.lineTo(x+w,y+h-r); ctx.arcTo(x+w,y+h,x+w-r,y+h,r);
+  ctx.lineTo(x+r,y+h); ctx.arcTo(x,y+h,x,y+h-r,r);
+  ctx.lineTo(x,y+r); ctx.arcTo(x,y,x+r,y,r); ctx.closePath();
+}
+
+// ─── Controls ───
+function toggleMute() {
+  muted = !muted;
+  if(localStream) localStream.getAudioTracks().forEach(t=>t.enabled=!muted);
+  document.getElementById('bm').className = 'ctrl ' + (muted?'ctrl-off':'ctrl-n');
+  var ON='<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>';
+  document.getElementById('msv').innerHTML = muted ? ON+'<line x1="2" y1="2" x2="22" y2="22"/>' : ON;
+  setDot('audio', !muted); setLabel('audio', muted?'Audio — muted':'Audio — live', !muted);
+  toast(muted?'Muted':'Unmuted');
+  log(muted?'Muted microphone':'Unmuted microphone');
+}
+
+function toggleCam() {
+  camOff = !camOff;
+  if(localStream) localStream.getVideoTracks().forEach(t=>t.enabled=!camOff);
+  document.getElementById('bc').className = 'ctrl ' + (camOff?'ctrl-off':'ctrl-n');
+  setDot('video', !camOff); setLabel('video', camOff?'Video — off':'Video — live', !camOff);
+  toast(camOff?'Camera off':'Camera on');
+  log(camOff?'Camera turned off':'Camera turned on');
+}
+
+async function switchCam() {
+  facing = facing==='user'?'environment':'user';
+  try {
+    var ns = await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:true});
+    var vt = ns.getVideoTracks()[0];
+    sv.srcObject = ns;
+    if(pc){var s=pc.getSenders().find(s=>s.track&&s.track.kind==='video');if(s)s.replaceTrack(vt);}
+    if(localStream) localStream.getTracks().forEach(t=>t.stop());
+    localStream=ns;
+    if(seg) seg.setOptions({selfieMode:facing==='user'});
+    toast('Camera switched');
+    log('Switched to ' + (facing==='user'?'front':'rear') + ' camera');
+  } catch(e){toast('Switch failed');}
+}
+
+function endCall() {
+  if(raf) cancelAnimationFrame(raf);
+  if(pc){pc.close();pc=null;}
+  if(localStream) localStream.getTracks().forEach(t=>t.stop());
+  location.reload();
+}
+
+// ─── Presence ───
+function triggerPresence() {
+  selfOk=true; peerOk=false;
+  socket.emit('presence-request');
+  showPP(true);
+  log('Presence mode requested', true);
+}
+function showPP(iAsked) {
+  setState('pending');
+  document.getElementById('pp').style.display='flex';
+  document.getElementById('pp-btns').style.display = iAsked?'none':'flex';
+  document.getElementById('pp-waiting').style.display = iAsked?'flex':'none';
+}
+function hidePP() { document.getElementById('pp').style.display='none'; }
+function acceptPresence() {
+  selfOk=true;
+  socket.emit('presence-accept');
+  if(peerOk) enterSpace();
+  else {
+    document.getElementById('pp-btns').style.display='none';
+    document.getElementById('pp-waiting').style.display='flex';
+    log('Accepted — waiting for peer');
+  }
+}
+function declinePresence() {
+  selfOk=false; peerOk=false;
+  socket.emit('presence-decline');
+  hidePP(); setState('call');
+  log('Declined presence mode');
+}
+function enterSpace() {
+  hidePP(); inSpace=true; setState('immersive');
+  document.getElementById('bspace').textContent='Exit shared space';
+  document.getElementById('bspace').onclick=exitSpaceBtn;
+  document.getElementById('space-pill').style.display='inline-flex';
+  initSeg();
+  if(seg&&sv.readyState>=2){segRunning=true;seg.send({image:sv}).catch(()=>{segRunning=false;});}
+  toast('You are now in their world');
+  log('Entered shared space — presence mode active', true);
+}
+function exitSpaceBtn() { socket.emit('presence-exit'); exitSpace(false); }
+function exitSpace(fromPeer) {
+  inSpace=false; selfOk=false; peerOk=false; setState('call');
+  document.getElementById('bspace').textContent='Enter shared space';
+  document.getElementById('bspace').onclick=triggerPresence;
+  document.getElementById('space-pill').style.display='none';
+  if(!fromPeer) toast('Returned to call');
+  log('Exited shared space');
+}
+
+// ─── Helpers ───
+function setState(s) {
+  STATE=s;
+  var labels={lobby:'Lobby',waiting:'Waiting for peer',call:'On call',pending:'Presence pending',immersive:'Shared space active'};
+  document.getElementById('state-label').textContent = labels[s]||s;
+}
+function startTimer() {
+  secs=0; clearInterval(timerInt);
+  timerInt=setInterval(function(){
+    secs++;
+    var m=Math.floor(secs/60),s=secs%60;
+    document.getElementById('timer').textContent=m+':'+(s<10?'0':'')+s;
+  },1000);
+}
+function setDot(id,on){var d=document.getElementById('d-'+id);if(d)d.className='sb-dot'+(on?' on':'');}
+function setLabel(id,text,on){var l=document.getElementById('l-'+id);if(l){l.textContent=text;l.className='sb-label'+(on?' on':'');}}
+
+var toastT;
+function toast(msg) {
+  var el=document.getElementById('toast'); el.textContent=msg; el.classList.add('on');
+  clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove('on'),2500);
+}
+
+function log(msg, hi) {
+  var area=document.getElementById('log-area'); if(!area) return;
+  var now=new Date();
+  var t=now.getHours()+':'+(now.getMinutes()<10?'0':'')+now.getMinutes()+':'+(now.getSeconds()<10?'0':'')+now.getSeconds();
+  var el=document.createElement('div'); el.className='log-entry';
+  el.innerHTML='<span class="log-time">'+t+'</span><span class="log-msg'+(hi?' hi':'')+'">'+msg+'</span>';
+  area.appendChild(el); area.scrollTop=area.scrollHeight;
+}
+
+// Auto-join
+var rp=new URLSearchParams(location.search).get('room');
+if(rp){document.getElementById('ri').value=rp.toUpperCase();joinRoom();}
+</script>
+</body>
+</html>
